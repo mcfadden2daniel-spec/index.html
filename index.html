@@ -1,0 +1,531 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Whiskers &amp; Hearts</title>
+<style>
+  :root{--bg:#1a1026;--panel:#2b1b3d;--txt:#f4eaff;--acc:#ff6fa5;}
+  *{box-sizing:border-box;margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);font-family:Georgia,serif;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:12px}
+  #game{width:min(900px,96vw);background:var(--panel);border-radius:16px;overflow:hidden;box-shadow:0 0 40px #000a}
+
+  /* ---------- Stage ---------- */
+  #stage{height:340px;position:relative;display:flex;align-items:flex-end;justify-content:center;transition:background .8s;overflow:hidden}
+  #sceneArt{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;opacity:.25;font-size:120px;pointer-events:none}
+  .portrait{position:relative;z-index:2;filter:drop-shadow(0 6px 14px #000a);transition:transform .4s}
+  .portrait.bounce{animation:bounce .5s}
+  @keyframes bounce{50%{transform:translateY(-14px) rotate(-3deg)}}
+  #nameTag{position:absolute;top:14px;left:14px;background:#000a;padding:6px 16px;border-radius:20px;font-weight:bold;color:var(--acc);z-index:3}
+  #locTag{position:absolute;top:14px;left:50%;transform:translateX(-50%);background:#000a;padding:6px 14px;border-radius:20px;font-size:13px;opacity:.85;z-index:3}
+  #hearts{position:absolute;top:14px;right:14px;background:#000a;padding:6px 12px;border-radius:20px;font-size:14px;z-index:3;letter-spacing:2px}
+
+  /* ---------- Dialogue ---------- */
+  #dialogue{padding:18px 24px 24px;min-height:130px;cursor:pointer;position:relative}
+  #speaker{color:var(--acc);font-weight:bold;margin-bottom:6px}
+  #text{line-height:1.55;font-size:17px;min-height:52px;white-space:pre-wrap}
+  #choices{display:none;padding:0 24px 24px;flex-direction:column;gap:10px}
+  .btn{background:var(--acc);border:none;color:#fff;padding:12px;font-size:16px;border-radius:10px;cursor:pointer;font-family:inherit;transition:.2s}
+  .btn:hover{transform:scale(1.02);filter:brightness(1.15)}
+  .btn.ghost{background:transparent;border:1px solid var(--acc);color:var(--acc)}
+  #clickHint{position:absolute;bottom:8px;right:20px;font-size:12px;opacity:.5}
+
+  /* ---------- Screens ---------- */
+  .center{display:flex;flex-direction:column;gap:16px;align-items:center;padding:50px 30px;text-align:center}
+  h1{font-size:38px;color:var(--acc);text-shadow:0 0 20px var(--acc)}
+  input{background:#0008;border:1px solid var(--acc);color:#fff;padding:12px;border-radius:8px;font-size:18px;text-align:center;font-family:inherit;outline:none}
+  .girlGrid{display:flex;gap:12px;flex-wrap:wrap;justify-content:center}
+  .girlCard{min-width:210px;max-width:230px;line-height:1.5;font-size:14px}
+  .girlCard small{font-size:11px;opacity:.8;display:block;margin:4px 0;font-weight:normal}
+  .heart{color:var(--acc);letter-spacing:2px;font-size:13px}
+  .fade{animation:fadeIn .8s}
+  @keyframes fadeIn{from{opacity:0}}
+</style>
+</head>
+<body>
+<div id="game"></div>
+<script>
+"use strict";
+
+/* =========================================================
+   WHISKERS & HEARTS — an 18+ echi visual novel
+   Heroines: Aoi (cat) · Kaede (cat-blade) · Hana (dog)
+   First intimate night unlocks at 4 hearts, second at 8.
+   ========================================================= */
+
+/* ============ HEROINE DEFINITIONS ============ */
+const GIRLS = {
+  aoi: {
+    name:"Aoi", type:"cat", color:"#ff9ec4", hair:"#ffb3d9",
+    desc:"A bubbly cat girl who purrs when happy. Butterfly-chaser, fish-lover.",
+    bg:"linear-gradient(#ffd6ea,#c98ad9)", emoji:"🌸", loc:"Park"
+  },
+  kaede: {
+    name:"Kaede", type:"cat", color:"#b39ddb", hair:"#6a4c93",
+    desc:"A stoic cat-blade warrior. Loyal to a fault once she trusts you.",
+    bg:"linear-gradient(#3a2b5c,#0e0a1f)", emoji:"⚔️", loc:"Dojo"
+  },
+  hana: {
+    name:"Hana", type:"dog", color:"#ffd54f", hair:"#f4c430",
+    desc:"A devoted dog girl with endless energy and an even bigger heart.",
+    bg:"linear-gradient(#ffe9a8,#ff9e6d)", emoji:"🐕", loc:"Bakery St."
+  }
+};
+
+const INTIMATE_1 = 4;   // hearts needed for first night
+const INTIMATE_2 = 8;  // hearts needed for second night
+
+/* ============ SCENE BUILDERS ============ */
+const L = (who, text) => ({ who, text });
+const C = (...opts) => ({
+  choice: opts.map(o => ({ t:o[0], p:o[1], r:o[2] }))
+});
+const P = n => ({ who:"", text:typeof n==="string"?n:n.text }); // narration pass-by
+const N = text => ({ who:"", text });
+
+/* ============ DATES (regular scenes) ============ */
+const SCENES = {
+
+aoi: [
+  [ // ---- Date 1 · Park ----
+    N("Sakura petals drift through the park. Aoi's ears twitch at every flutter."),
+    L("Aoi","Aahh!! [name], look! A butterfly! I'm gonna— AAH!"),
+    N("Aoi trips over absolutely nothing and goes flying toward the gravel path."),
+    C(["Catch her in your arms!", 2,
+       "E-Eh?! ...Hehe. Your heart is beating fast, [name]~ *purrs*"],
+      ["Watch her hilarious wipeout", 1,
+       "Hmph! Meanie! ...but you laughing makes my tail flick anyway."]),
+    L("Aoi","Being outside with you is my favorite thing. Second favorite is fish. You're ALMOST first!")
+  ],
+  [ // ---- Date 2 · Cafe ----
+    L("Aoi","I ordered the whole fish platter! And a fork JUST for the tail part!"),
+    L("Aoi","Hey... [name]? Do you like spending time with me? My ears get droopy when you're away..."),
+    C(["'I always look forward to it.'", 2,
+       "*tail goes SSRRFFF* Nnnnya~! You can't just SAY that! *hides face in menu*"],
+      ["'Only when you're not drooling.'", 1,
+       "I do NOT drool! ...okay maybe a little. Only around fish! And you."]),
+    L("Aoi","Today goes in my memory-furball as a Very Good Day!")
+  ],
+  [ // ---- Date 3 · Stargazing ----
+    N("Night on the hill. The sky is crowded with stars above the grass."),
+    L("Aoi","*lying on the hill* [name], look — a shooting star! Quick, make a wish!"),
+    C(["Wish for more days like this together", 2,
+       "Ehehe... we wished the same thing. My chest feels all warm and floaty..."],
+      ["Wish for a lifetime supply of fish", 1,
+       "PFFF— you SUCK at wishes! ...but your face right now is my real wish granted."]),
+    L("Aoi","*quietly* ...I want to stay by your side forever. Okay? Don't you dare forget it.")
+  ],
+],
+
+kaede: [
+  [ // ---- Date 1 · Dojo ----
+    N("Old wood, chalk dust, and the smell of steel polish. The dojo at dusk."),
+    L("Kaede","*draws wooden sword* Draw your blade, [name]. I won't hold back my heart... r-regarding the spar!"),
+    N("She's fast. Too fast. Her tail flicks right before every strike — her only tell."),
+    C(["Watch the tail, counter the strike", 2,
+       "...Impressive. You read me like an open book. No one's ever... noticed me before."],
+      ["Get clonked on the head spectacularly", 1,
+       "Hah! You fight like a wet noodle. ...Let me tend to that bump. Hold still."]),
+    L("Kaede","You may be hopeless with a sword. But hopeless is... oddly endearing.")
+  ],
+  [ // ---- Date 2 · Lakeside ----
+    N("The lake is still as glass. Cicadas hum in the summer heat."),
+    L("Kaede","I trained my whole life so I'd never be weak again. And yet, beside you... my guard keeps slipping."),
+    C(["'You don't need a guard around me.'", 2,
+       "...Fool. *ears flatten, cheeks red* Saying such things so easily. ...But thank you."],
+      ["'I'll guard you instead.'", 2,
+       "...Hmph. Reckless promises. ...Don't ever break it, then. I'll hold you to it. Forever."]),
+    L("Kaede","The water is calm today. Like my heart, when you're near. ...Forget I said that.")
+  ],
+  [ // ---- Date 3 · Moonlit night ----
+    N("A full moon hangs above the rooftops. Silver light on her lilac hair."),
+    L("Kaede","*sitting close, shoulder touching yours* The moon is full tonight... Back home, it's said couples who watch it together stay bound by fate."),
+    C(["Wrap your haori around both of you", 2,
+       "*freezes* ...It's warm. You're warm. If this is fate's doing... I won't resist it. *leans in*"],
+      ["Point out a funny rabbit-shaped cloud", 1,
+       "Pfft— you ruin EVERY sacred moment! ...but please, never change. *gently headbutts your shoulder*"])
+  ],
+],
+
+hana: [
+  [ // ---- Date 1 · Bakery street ----
+    N("A warm street lined with bakeries. The air smells of butter and bread."),
+    L("Hana","*tail wagging a hundred mph* [name]! This bakery gives free samples to dog girls! It's PAW-dise!"),
+    N("She somehow charmed the baker out of six pastries. Her tail knocks over a display."),
+    C(["Pay for the damage and scold her gently", 2,
+       "Awrr... I'm sorry. ...You stayed calm and helped me. That's why I lo— LOYAL! Loyal to you!"],
+      ["Catch the falling display like a hero", 2,
+       "WOULDN'T-CATCH! ...I mean, NICE catch! You're so dependable, [name]! *woof!*"]),
+    L("Hana","Being walked— I mean, walking with you is the best part of my day!")
+  ],
+  [ // ---- Date 2 · Rain walk ----
+    N("Rain drums on the umbrella. Puddles glow with reflected streetlights."),
+    L("Hana","*sharing your umbrella, soaked anyway because she dashed through every puddle* Achoo!"),
+    C(["Give her your jacket and dry her hair", 2,
+       "Nnn... your hands are so gentle... My tail won't stop wagging, make it stooop~ ...Don't actually stop."],
+      ["Tease her about smelling like wet dog", 1,
+       "H-how rude! I smell like RAINBOWS after rain! ...Sniff me and check! ...Wait, don't, that's embarrassing!"]),
+    L("Hana","...If it rains forever, that's fine too. As long as it's under your umbrella.")
+  ],
+  [ // ---- Date 3 · Beach sunset ----
+    N("The sunset sets the ocean on fire. Waves hiss over warm sand."),
+    L("Hana","*frolicking in the surf* The ocean is HUGE! Almost as huge as my feelings for— THE OCEAN! Huge ocean!"),
+    C(["'Your feelings for...?'", 2,
+       "Nyooo, don't make me say iiiit~ ...Fine. My feelings for YOU, [name]. Full moons, fetch, walks... none compare. It's you. It's always been you."],
+      ["Splash her back playfully", 1,
+       "GASP! Challenge accepted! *drenches you completely* ...But I'll share my towel. Because I love— LIKE you."])
+  ],
+]
+};
+
+/* ============ INTIMATE NIGHTS (18+, fade-to-black) ============ */
+const NSFW = {
+
+aoi: [
+  [ // ---- First night ----
+    L("Aoi","*pulling you into her room by the sleeve, ears flat but eyes sparkling* [name]... stay tonight? I-I've been practicing being brave... for you."),
+    C(["Pull her close and kiss her", 2, "Mmm~! Nnya... *purrs against your lips* More... I want more of you..."]),
+    N("As the moon rose higher, Aoi's soft purrs filled the room. Her tail curled tight around your arm, pulling you closer, her brave little heart racing against yours. Clothes slipped away like petals in the wind..."),
+    N("What followed was warm, playful, and utterly hers — every purr, every whispered '[name]', every gentle scratch behind her ears that made her melt."),
+    L("Aoi","*curled up on your chest, purring* ...That was my best memory-furball ever. ♥ Night-night, my [name]...")
+  ],
+  [ // ---- Second night ----
+    L("Aoi","*wearing nothing but your oversized shirt, tail flicking with intent* [name~ I've been thinking about last time... ALL week. My ears go hot just remembering..."),
+    C(["'Then come here, my brave little cat.'", 2, "Nya~! *pounces* Tonight I'M leading! ...Please be gentle with my heart. The rest of me can take it~ ♥"]),
+    N("She led this time — clumsy, eager, radiant. Her tail betrayed her excitement with every flick, and her purrs deepened into melodies only you would ever hear."),
+    N("The night was long and sweet, ending with two tangled bodies, one shared blanket, and a heart drawn in the fogged window."),
+    L("Aoi","*giggling into your neck* Hehe... I'm keeping your shirt. And your heart. Both are mine now~ ♥")
+  ],
+],
+
+kaede: [
+  [ // ---- First night ----
+    L("Kaede","*in your room at night, sword set aside, unusually vulnerable* ...My guard is yours to lower. Tonight... I trust you completely."),
+    C(["Caress her cheek and kiss her softly", 2, "*shivers, then steadies* ...Take your time. We have all night... and I want to memorize every moment."),
+    N("Slow, deliberate, reverent — such was Kaede's way with everything, and tonight was no exception. Each touch was honorable; each sigh, a treasure earned. Her calloused swordsman's hands were impossibly gentle."),
+    N("Her stern composure finally crumbled into something far more beautiful: trust, desire, and quiet devotion, whispered against your skin."),
+    L("Kaede","*forehead pressed to yours* ...You've seen all of me now. The blade... and the girl. Stay. Always.")
+  ],
+  [ // ---- Second night ----
+    L("Kaede","*locks the dojo behind her, moonlight across her skin* Tonight we finish our duel. Same rules as our first spar... but no armor."),
+    C(["'Read my tail, Kaede.'", 2, "*smirks* Bold... The winner names their prize? Then I won't lose. *presses you against the wall*"),
+    N("The sparring mats became something else entirely — a dance of hands and lips, her tail betraying every feint, her practiced discipline bending into pure want. There were no losers tonight."),
+    N("Breathless and tangled beneath the moon, she finally let herself be small, held, cherished — the strongest warrior and the softest girl, both entirely yours."),
+    L("Kaede","*tracing hearts on your chest* Our secret duel, [name]. Rematch... every night. I insist.")
+  ],
+],
+
+hana: [
+  [ // ---- First night ----
+    L("Hana","*damp from a bath, robe slightly too loose, tail wagging nervously* [name]... a good dog deserves a reward, right? And I've been SO good at loving you..."),
+    C(["Tug the robe's ribbon loose slowly", 2, "*whimpers softly* Hnn~ Your look alone makes my tail go crazy... Touch me? Please? I'm a good girl, I promise..."]),
+    N("Hana's boundless energy found its truest purpose tonight — devotion poured into every kiss, every eager touch, her tail thumping happily whenever you praised her."),
+    N("She gave herself completely, joyfully, loudly announcing her love until the neighbors probably knew your name too. Neither of you cared."),
+    L("Hana","*exhausted, glowing, nuzzled in the crook of your neck* Best. Night. EVER. Love you 100 belly rubs worth~ ♥")
+  ],
+  [ // ---- Second night ----
+    L("Hana","*waiting on your bed wearing a ribbon around her neck and nothing else* Surprise! The ribbon's a present... for YOU to unwrap! *tail thump thump thump*"),
+    C(["Unwrap it with your teeth", 2, "KYAAA~! *melts instantly* Th-that trick should be illegal... Do it again... everywhere..."),
+    N("What was unwrapped was sweeter than any confection — a whole night of tail-thumping joy, playful wrestling for dominance (she let you win... mostly), and affection loud enough to wake the moon."),
+    N("Hours later she lay in the wreckage of pillows and promises, collar-ribbon still on, marked forever as yours."),
+    L("Hana","*licking your cheek sleepily* Mmn... I'm yours forever, [name]. No take-backs. That's the law now. ♥")
+  ],
+]
+};
+
+/* Repeatable filler date once all story dates are done */
+const GENERIC = g => ([
+  L(g.name, "Another lovely day with you, [name]~ *her ears twitch happily*"),
+  C(["Hold her hand the whole way", 2, "*happy noise* My heart feels like it's full of sunshine and snacks! ♥"],
+    ["Chat about everything and nothing", 1, "Time flies when I'm with you... talk more, talk forever!"]),
+  L(g.name, "I never want these days to end.")
+]);
+
+/* ============ ENDINGS ============ */
+const ENDINGS = {
+  aoi: "Aoi pounces on you before you finish the sentence. \"Nya~ I KNEW it! Fate WISHED us together!\" Every day is butterflies, purrs, and you. She keeps your shirt. And your heart. Forever a cat's — which means 9 lifetimes of love. ♥",
+  kaede: "Kaede's composure holds for exactly two seconds before she smiles — truly smiles. \"...Then my blade is yours, my heart is yours, forever it is.\" You never lose your personal guard again. Or your personal sunrise, her hair in your face each morning.",
+  hana: "Hana tackles you with 100% of her tail-wagging soul. \"No take-backs! Law!\" The bakery throws a cake-tasting party. Every walk, every rain, every sunset — hers, with you. Best. Day. Ever. ♥"
+};
+
+/* =========================================================
+   ENGINE
+   ========================================================= */
+const el = document.getElementById("game");
+let S = null;
+
+/* ---------- Title screen ---------- */
+function start(){
+  el.innerHTML = `
+    <div class="center fade">
+      <h1>🐾 Whiskers &amp; Hearts 🐾</h1>
+      <p style="max-width:520px;line-height:1.6">
+        An 18+ echi romantic visual novel.<br>
+        Win the hearts of three kemonomimi girls — each with
+        <b>two intimate nights</b> to unlock.<br>
+        <small>Aoi the cat 🐱 &nbsp;·&nbsp; Kaede the cat-blade ⚔️ &nbsp;·&nbsp; Hana the dog 🐶</small>
+      </p>
+      <input id="nm" placeholder="Enter your name..." maxlength="12" value="Kaito">
+      <button class="btn" onclick="begin()">— BEGIN —</button>
+      <p style="font-size:12px;opacity:.6">Contains suggestive adult themes. Click dialogue to advance.</p>
+    </div>`;
+  el.querySelector("input").addEventListener("keydown", e => { if(e.key === "Enter") begin(); });
+}
+
+/* ---------- New game ---------- */
+function begin(){
+  const name = el.querySelector("#nm").value.trim() || "Kaito";
+  S = {
+    name,
+    aff:  { aoi:0, kaede:0, hana:0 },
+    dates:{ aoi:0, kaede:0, hana:0 },
+    h1:{},  // first night done
+    h2:{},  // second night done
+    girl:null, cur:null
+  };
+  hub();
+}
+
+/* ---------- Hub: choose your evening ---------- */
+function hub(){
+  const canConfess = Object.keys(S.h2).length > 0;
+  el.innerHTML = `
+    <div class="center fade">
+      <h1>🌸 Choose Your Evening 🌸</h1>
+      <p style="font-size:13px;opacity:.7">A cozy evening with... whom?</p>
+      <div class="girlGrid">
+        ${Object.entries(GIRLS).map(([k,g]) => `
+          <button class="btn ghost girlCard" onclick="visit('${k}')">
+            <b>${g.emoji} ${g.name}</b>
+            <small>${g.desc}</small>
+            <span class="heart">${hearts(k)}</span>
+          </button>`).join("")}
+      </div>
+      ${canConfess
+        ? `<button class="btn" onclick="confessMenu()">💍 CONFESS YOUR LOVE</button>`
+        : `<p style="font-size:13px;opacity:.7">A first intimate night unlocks at ${INTIMATE_1} hearts ♥<br>
+           A deeper second night at ${INTIMATE_2} hearts ♥♥<br>
+           (Finished a girl's story? Her filler dates still grow affection.*)</p>`}
+    </div>`;
+}
+
+function hearts(g){
+  const n = Math.max(0, Math.min(10, S.aff[g]));
+  return "♥".repeat(n) + "♡".repeat(Math.max(0, 8 - n));
+}
+
+/* ---------- Visit a girl (FIXED & CLEAN) ---------- */
+function visit(g){
+  S.girl = g;
+  const a = S.aff[g];
+
+  let lines, ns = 0, art = GIRLS[g].emoji;
+
+  if(!S.h1[g] && a >= INTIMATE_1){
+    lines = NSFW[g][0]; ns = 1; art = "💗";
+  } else if(S.h1[g] && !S.h2[g] && a >= INTIMATE_2){
+    lines = NSFW[g][1]; ns = 2; art = "💛";
+  } else if(S.dates[g] < SCENES[g].length){
+    lines = SCENES[g][S.dates[g]++];
+  } else {
+    lines = GENERIC(GIRLS[g]);
+  }
+
+  S.cur = { lines, i:0, ns };
+  renderScene(art);
+}
+
+/* ---------- Scene renderer ---------- */
+function renderScene(art){
+  const g = S.girl, G = GIRLS[g], cur = S.cur;
+  el.innerHTML = `
+    <div class="fade">
+      <div id="stage" style="background:${G.bg}">
+        <div id="sceneArt">${art || G.emoji}</div>
+        <div id="nameTag">${G.name} ${G.type === "cat" ? "🐱" : "🐶"}</div>
+        <div id="locTag">${G.loc || "Somewhere nice"}</div>
+        <div id="hearts">${hearts(g)}</div>
+        <div class="portrait" id="port">${portrait(g)}</div>
+      </div>
+      <div id="dialogue" onclick="advance()">
+        <div id="speaker"></div>
+        <div id="text"></div>
+        <div id="clickHint">▼ click</div>
+      </div>
+      <div id="choices"></div>
+    </div>`;
+  S.locArt = art;
+  showNext();
+}
+
+/* ---------- Dialogue advance ---------- */
+function showNext(){
+  const cur = S.cur;
+  if(cur.i >= cur.lines.length) return finishScene();
+
+  const node = cur.lines[cur.i];
+  if(node.choice){
+    showChoices(node);
+  } else {
+    hideChoices();
+    const sp = document.getElementById("speaker");
+    const tx = document.getElementById("text");
+    sp.textContent = node.who ? node.who.replace(/\[name\]/g, S.name) : "";
+    tx.textContent = node.text.replace(/\[name\]/g, S.name);
+    bouncePortrait(node.who);
+    cur.i++;
+  }
+}
+
+function showChoices(node){
+  hideChoices();
+  document.getElementById("text").textContent = "…";
+  const box = document.getElementById("choices");
+  box.style.display = "flex";
+  box.innerHTML = "";
+  node.choice.forEach(o => {
+    const b = document.createElement("button");
+    b.className = "btn";
+    b.textContent = "❥ " + o.t.replace(/\[name\]/g, S.name);
+    b.onclick = ev => { ev.stopPropagation(); pickChoice(o); };
+    box.appendChild(b);
+  });
+}
+
+function pickChoice(o){
+  S.aff[S.girl] += o.p;
+  document.getElementById("hearts").textContent = hearts(S.girl);
+  hideChoices();
+
+  const sp = document.getElementById("speaker");
+  const tx = document.getElementById("text");
+  sp.textContent = GIRLS[S.girl].name;
+  tx.textContent = (o.r || "...").replace(/\[name\]/g, S.name);
+  bouncePortrait(true);
+  S.cur.i++;
+  // allow the reply to also advance on click
+  const dia = document.getElementById("dialogue");
+  dia.onclick = advance;
+}
+
+function hideChoices(){
+  const b = document.getElementById("choices");
+  if(b){ b.style.display = "none"; b.innerHTML = ""; }
+}
+
+function bouncePortrait(hadSpeaker){
+  const p = document.getElementById("port");
+  if(p && hadSpeaker){
+    p.classList.remove("bounce");
+    void p.offsetWidth;
+    p.classList.add("bounce");
+  }
+}
+
+function advance(){
+  const box = document.getElementById("choices");
+  if(box && box.style.display === "flex") return; // must pick a choice
+  showNext();
+}
+
+/* ---------- Scene end / intimate unlock ---------- */
+function finishScene(){
+  hideChoices();
+  const g = S.girl;
+
+  if(S.cur.ns === 1) S.h1[g] = 1;
+  if(S.cur.ns === 2) S.h2[g] = 1;
+
+  document.getElementById("speaker").textContent = "";
+  document.getElementById("text").textContent = S.cur.ns
+    ? "— The night fades to dawn... —"
+    : "— Another wonderful evening together. —";
+
+  if(S.cur.ns) return endNSFW();
+
+  const art = S_loc_clear();
+  const dia = document.getElementById("dialogue");
+  dia.onclick = null;
+  setTimeout(hub, 900);
+}
+function S_loc_clear(){ return (S.locArt = undefined); }
+
+function endNSFW(){
+  document.getElementById("dialogue").onclick = null;
+  el.innerHTML = `
+    <div class="center fade">
+      <div style="font-size:70px">💗</div>
+      <h1>A Night to Remember</h1>
+      <p>${GIRLS[S.girl].name}'s heart (and yours) grew closer.<br>
+      ♥ Affection: ${S.aff[S.girl]}
+      ${S.h2[S.girl] ? " — She's completely yours! ♥♥" : S.h1[S.girl] ? " — A deeper night awaits at " + INTIMATE_2 + " hearts..." : ""}</p>
+      <button class="btn" onclick="hub()">— Continue —</button>
+    </div>`;
+}
+
+/* ---------- Confession / endings ---------- */
+function confessMenu(){
+  const done = Object.keys(GIRLS).filter(g => S.h2[g]);
+  el.innerHTML = `
+    <div class="center fade">
+      <h1>💍 Who Holds Your Heart?</h1>
+      <p style="font-size:13px;opacity:.7">Only a girl who has shared both nights with you can receive your confession.</p>
+      <div class="girlGrid">
+        ${done.map(g =>
+          `<button class="btn girlCard" onclick="ending('${g}')">
+             <b>${GIRLS[g].emoji} ${GIRLS[g].name}</b>
+             <span class="heart" style="display:block">♥${S.aff[g]}</span>
+           </button>`).join("")}
+      </div>
+      <button class="btn ghost" onclick="hub()">← Not yet…</button>
+    </div>`;
+}
+
+function ending(g){
+  const G = GIRLS[g];
+  el.innerHTML = `
+    <div class="center fade">
+      <div style="font-size:80px">👰${G.type === "dog" ? "🐶" : "🐱"}💕</div>
+      <h1 style="color:${G.color}">TRUE ENDING — ${G.name}</h1>
+      <p style="max-width:600px;line-height:1.8">${ENDINGS[g].replace(/\[name\]/g, S.name)}</p>
+      <button class="btn" onclick="location.reload()">↺ Play Again</button>
+    </div>`;
+}
+
+/* =========================================================
+   CSS-ART CHIBI PORTRAITS (cat ears / dog ears + tail)
+   ========================================================= */
+function portrait(g){
+  const G = GIRLS[g];
+  const blush = g === "hana" ? "#ff9e6d" : "#ffb3c9";
+  const ears = G.type === "cat"
+    ? `<path d="M25 55 L40 12 L62 45 Z" fill="${G.hair}" stroke="#0006" stroke-width="2"/>
+       <path d="M165 55 L150 12 L128 45 Z" fill="${G.hair}" stroke="#0006" stroke-width="2"/>
+       <path d="M35 48 L43 24 L54 43 Z" fill="${blush}"/>
+       <path d="M155 48 L147 24 L136 43 Z" fill="${blush}"/>`
+    : `<ellipse cx="30" cy="70" rx="22" ry="45" fill="${G.hair}" stroke="#0006" stroke-width="2" transform="rotate(-15 30 70)"/>
+       <ellipse cx="160" cy="70" rx="22" ry="45" fill="${G.hair}" stroke="#0006" stroke-width="2" transform="rotate(15 160 70)"/>`;
+  const tail = G.type === "cat"
+    ? `<ellipse cx="30" cy="178" rx="14" ry="6" fill="${G.hair}"/>
+       <ellipse cx="160" cy="178" rx="14" ry="6" fill="${G.hair}"/>`
+    : `<path d="M40 190 Q95 172 150 190" stroke="${G.hair}" stroke-width="10" fill="none" stroke-linecap="round"/>`;
+  return `
+  <svg viewBox="0 0 190 190" width="190" height="190">
+    ${ears}
+    <circle cx="95" cy="110" r="62" fill="#ffe3cf"/>
+    <path d="M33 110 Q40 38 95 42 Q150 38 157 110 Q150 60 95 62 Q40 60 33 110" fill="${G.hair}"/>
+    <ellipse cx="72" cy="108" rx="9" ry="12" fill="${G.color}"/><circle cx="72" cy="110" r="3.5" fill="#221"/>
+    <ellipse cx="118" cy="108" rx="9" ry="12" fill="${G.color}"/><circle cx="118" cy="110" r="3.5" fill="#221"/>
+    <circle cx="69" cy="104" r="2.5" fill="#fff"/><circle cx="115" cy="104" r="2.5" fill="#fff"/>
+    <path d="M88 126 Q95 132 102 126" stroke="#c07" fill="none" stroke-width="2.5" stroke-linecap="round"/>
+    <circle cx="58" cy="126" r="7" fill="${blush}" opacity=".7"/>
+    <circle cx="132" cy="126" r="7" fill="${blush}" opacity=".7"/>
+    ${tail}
+  </svg>`;
+}
+
+/* ---------- Boot ---------- */
+start();
+</script>
+</body>
+</html>
